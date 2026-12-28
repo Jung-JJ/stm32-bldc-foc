@@ -1,0 +1,7 @@
+Debug/
+Release/
+.settings/
+*.launch
+
+AutoTest/results/
+__pycache__/
