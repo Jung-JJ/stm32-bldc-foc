@@ -11,9 +11,12 @@ SimpleFOC 라이브러리는 쓰지 않고 Clarke/Park 변환, 전류 PI, 속도
 
 ## 동작 영상
 
+그림을 누르면 유튜브 영상이 열립니다.
+
 | 속도 제어 | 위치 제어 |
 |---|---|
-| <img src="docs/speed.gif" width="360"> | <img src="docs/position.gif" width="360"> |
+| <a href="https://youtu.be/Aw37YtHZXIg"><img src="docs/speed.gif" width="360"></a> | <a href="https://youtu.be/_Qo5G2TdcjQ"><img src="docs/position.gif" width="360"></a> |
+| [유튜브에서 보기](https://youtu.be/Aw37YtHZXIg) | [유튜브에서 보기](https://youtu.be/_Qo5G2TdcjQ) |
 
 ## 하드웨어
 
