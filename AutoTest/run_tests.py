@@ -20,7 +20,8 @@ FIELDS = ("timestamp", "raw_angle", "rpm", "iq_ref", "id", "iq",
 LABELS = {1: "30rpm_forward", 2: "30rpm_reverse", 3: "100rpm_forward",
           4: "100rpm_reverse", 5: "200rpm_forward", 6: "200rpm_reverse",
           7: "position_forward", 8: "position_reverse"}
-TARGETS = {1: 30, 2: -30, 3: 100, 4: -100, 5: 200, 6: -200, 7: 180, 8: -180}
+# 위치 시험은 원점 기준 -82도 -> +82도, 이동 164도 (auto_test.c의 AUTO_POSITION_HALF와 같은 값)
+TARGETS = {1: 30, 2: -30, 3: 100, 4: -100, 5: 200, 6: -200, 7: 82, 8: -82}
 CLOCK = 180_000_000
 assert RECORD.size == 80
 
@@ -76,6 +77,24 @@ def decode(data):
         row["time_s"] = elapsed / CLOCK
     return rows
 
+def settling_time(selected, target, tolerance):
+    """범위에 들어온 뒤 끝까지 벗어나지 않은 시간. 마지막 1초 안에 들어오면 미정착"""
+    outside = [i for i,r in enumerate(selected) if abs(r["position_deg"]-target) > tolerance]
+    index = outside[-1]+1 if outside else 0
+    if index < len(selected) and selected[-1]["time_s"]-selected[index]["time_s"] >= 1:
+        return selected[index]["time_s"] - selected[0]["time_s"]
+    return None
+
+def arrival(selected, target, direction):
+    """도착할 때 지나친 각도와, 한 번 되돌아온 뒤 가장 크게 벗어난 각도"""
+    past = [(r["position_deg"]-target)*direction for r in selected]
+    start = next((i for i,p in enumerate(past) if p >= 0), None)
+    if start is None:
+        return 0.0, None
+    end = next((i for i in range(start, len(past)) if past[i] < 0), len(past))
+    after = [abs(p) for p in past[end:]]
+    return max(past[start:end]), max(after) if after else None
+
 def analyze(rows, metadata):
     code = metadata["command"]
     result = {**metadata, "target": TARGETS[code], "units": "RPM" if code <= 6 else "deg",
@@ -83,6 +102,8 @@ def analyze(rows, metadata):
               "settling_time_s": None, "overshoot_pct": None,
               "final_mean": None, "final_error_abs": None,
               "final_std": None, "final_iq_rmse_a": None, "settled": False,
+              "move_deg": None, "overshoot_deg": None, "after_arrival_max_deg": None,
+              "settling_0p5deg_s": None, "settling_1deg_s": None, "settling_2deg_s": None,
               "analysis_valid": False}
     if metadata["status"] != "OK" or len(rows) < 20:
         return result
@@ -120,7 +141,28 @@ def analyze(rows, metadata):
                   final_error_abs=statistics.fmean(abs(v-target) for v in vals),
                   final_std=statistics.pstdev(vals),
                   final_iq_rmse_a=math.sqrt(statistics.fmean((r["iq"]-r["iq_ref"])**2 for r in final)))
+    if code > 6:
+        over, after = arrival(selected, target, direction)
+        result.update(move_deg=amplitude, overshoot_deg=over, after_arrival_max_deg=after,
+                      settling_0p5deg_s=settling_time(selected, target, 0.5),
+                      settling_1deg_s=settling_time(selected, target, 1.0),
+                      settling_2deg_s=settling_time(selected, target, 2.0))
     return result
+
+def print_position_result(results):
+    rows = [r for r in results if r["command"] > 6 and r["analysis_valid"]]
+    if not rows:
+        return
+    show = lambda v: "미정착" if v is None else f"{v:.2f}s"
+    print("\n위치 시험 결과")
+    for r in rows:
+        print(f"  {r['file']}: 이동 {r['move_deg']:.0f}도, 오버슈트 {r['overshoot_deg']:.2f}도, "
+              f"평균 오차 {r['final_error_abs']:.2f}도, 정착 ±0.5도 {show(r['settling_0p5deg_s'])} / "
+              f"±1도 {show(r['settling_1deg_s'])} / ±2도 {show(r['settling_2deg_s'])}")
+    over = [r["overshoot_deg"] for r in rows]
+    print(f"  {len(rows)}회: 오버슈트 중앙값 {statistics.median(over):.2f}도 "
+          f"({min(over):.2f}~{max(over):.2f}), "
+          f"평균 오차 {statistics.fmean(r['final_error_abs'] for r in rows):.2f}도")
 
 def save_capture(folder, name, data, metadata):
     stem = folder/name
@@ -244,6 +286,7 @@ def main():
                 print(f"  {metadata['status']}; {metadata['count']} records; saved",flush=True)
                 if metadata["status"] != "OK":
                     raise RuntimeError(f"MCU aborted: {metadata['status']} (fault reason {metadata['fault_reason']}). No later tests will start.")
+            print_position_result(results)
             print(f"Done: {folder.resolve()}")
             return 0
         except (KeyboardInterrupt, Exception) as exc:
