@@ -37,7 +37,8 @@
 #define AUTO_STOP_TIMEOUT     10000U
 #define AUTO_SPEED_LIMIT      350.0f
 #define AUTO_IQ_LIMIT         MOTOR_RATED_CURRENT
-#define AUTO_POSITION_LIMIT   220.0f
+#define AUTO_POSITION_LIMIT   130.0f
+#define AUTO_POSITION_HALF    82.0f     /* 원점 기준 ±82도, 이동 164도 (6-Step과 같은 거리) */
 
 _Static_assert(sizeof(FOC_Log_t) == 80U, "FOC_Log_t size");
 
@@ -407,8 +408,8 @@ void AutoTest_OnSample(uint32_t now)
                 auto_origin = pos;
                 auto_origin_valid = 1U;
             }
-            auto_start_position = auto_origin + (auto_test_command == 7U ? -180.0f : 180.0f);
-            auto_target = auto_origin + (auto_test_command == 7U ? 180.0f : -180.0f);
+            auto_start_position = auto_origin + (auto_test_command == 7U ? -AUTO_POSITION_HALF : AUTO_POSITION_HALF);
+            auto_target = auto_origin + (auto_test_command == 7U ? AUTO_POSITION_HALF : -AUTO_POSITION_HALF);
             position_ref_deg = auto_start_position;
             position_mode = 1U;
             AutoTest_Enter(AUTO_PREPOSITION, now);

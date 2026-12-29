@@ -29,6 +29,7 @@
 #define SPEED_IQ_MAX   1.5f
 
 /* 위치 제어에서 목표 근처에 멈췄을 때 쓰는 값 */
+#define POSITION_IQ_FF        0.023f  /* 위치 제어의 기본 마찰 보상 (속도 제어는 0.03) */
 #define POSITION_STICTION_IQ  0.035f
 #define POSITION_STALL_RPM    2.0f
 #define POSITION_STALL_KI     0.0015f
@@ -114,7 +115,10 @@ static float SpeedControl_UpdateInternal(float reference,
     float boost_ratio = 1.0f -
         fminf(fabsf(feedback) / SPEED_BOOST_RPM, 1.0f);
 
-    float iq_ff = (SPEED_IQ_FF +
+    float base_iq_ff = (position_mode != 0U) ?
+        POSITION_IQ_FF : SPEED_IQ_FF;
+
+    float iq_ff = (base_iq_ff +
                    SPEED_IQ_START_BOOST * boost_ratio)
                   * fminf(fabsf(reference) / 10.0f, 1.0f);
 
